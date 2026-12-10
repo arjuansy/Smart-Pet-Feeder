@@ -1,68 +1,462 @@
-// Avatar hewan (SVG): ras, suasana hati, dan aksesori. Ukuran dasar viewBox 100x106.
-import React from 'react';
-import Svg, { Path, Ellipse, Circle, Rect } from 'react-native-svg';
+// Avatar kepala hewan bergaya Pixel-Art 16-bit (grid 24x26 crispEdges SVG).
+// Juga mengekspor `buildHeadGrid` untuk dipakai bersama oleh `PetBody.js` (versi full-body).
+import React, { useMemo } from 'react';
+import Svg, { Path } from 'react-native-svg';
 import { breedOf } from '../data';
 
-const line = { fill: 'none', stroke: '#222', strokeWidth: 2, strokeLinecap: 'round' };
-const heart = x => `M${x} 57C${x - 9} 51 ${x - 8} 43 ${x - 3} 43C${x - 1} 43 ${x} 45 ${x} 46C${x} 45 ${x + 1} 43 ${x + 3} 43C${x + 8} 43 ${x + 9} 51 ${x} 57Z`;
+const CAT_BASE_0 = [
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '...OO..............OO...',
+  '..OEEO............OEEO..',
+  '..OEIEO..OOOOOO..OEIEO..',
+  '..OEIIEOOHHHHHHOOEIIEO..',
+  '..OEEFFHHFFFFFFHHFFEEO..',
+  '..OFFFFHFFFFFFFFHFFFFO..',
+  '.OFFFFFFFFFFFFFFFFFFFFO.',
+  '.OFFFFFFFFFFFFFFFFFFFFO.',
+  '.OFFFFFFMMMMMMMMFFFFFFO.',
+  '.OFFFFFMMMMMMMMMMFFFFFO.',
+  'Q.OFFFFMMMMMMMMMMFFFFO.Q',
+  '.OFSFFFMMMMMMMMMMFFFSFO.',
+  'Q.OSSFFMMMMMMMMMMFFSSO.Q',
+  '...OSSSFFMMMMMMFFSSSO...',
+  '....OOSSSSSSSSSSSSOO....',
+  '......OOOOOOOOOOOO......',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+];
 
-const Eyes = ({ mood }) => {
-  if (mood === 'love') return (<><Path d={heart(37)} fill="#f43f5e" /><Path d={heart(63)} fill="#f43f5e" /></>);
-  return (
-    <>
-      <Circle cx="37" cy="50" r="4.5" fill="#222" /><Circle cx="63" cy="50" r="4.5" fill="#222" />
-      <Circle cx="38.5" cy="48.5" r="1.5" fill="#fff" /><Circle cx="64.5" cy="48.5" r="1.5" fill="#fff" />
-      {mood === 'hungry' && <Path d="M30 40l12 3M70 40l-12 3" stroke="#222" strokeWidth="2.2" strokeLinecap="round" />}
-    </>
-  );
+const CAT_BASE_1 = [
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '...OO...................',
+  '..OEEO............OOO...',
+  '..OEIEO..OOOOOO..OEEEO..',
+  '..OEIIEOOHHHHHHOOEIIEO..',
+  '..OEEFFHHFFFFFFHHFFEEO..',
+  '..OFFFFHFFFFFFFFHFFFFO..',
+  '.OFFFFFFFFFFFFFFFFFFFFO.',
+  '.OFFFFFFFFFFFFFFFFFFFFO.',
+  '.OFFFFFFMMMMMMMMFFFFFFO.',
+  'Q.OFFFFMMMMMMMMMMFFFFO.Q',
+  '.OFFFFFMMMMMMMMMMFFFFFO.',
+  'Q.OSFFFMMMMMMMMMMFFFSO.Q',
+  '..OSSFFMMMMMMMMMMFFSSO..',
+  '...OSSSFFMMMMMMFFSSSO...',
+  '....OOSSSSSSSSSSSSOO....',
+  '......OOOOOOOOOOOO......',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+];
+
+const DOG_FLOPPY_0 = [
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........OOOOOOOO........',
+  '......OOHHHHHHHHOO......',
+  '....OOFHHFFFFFFHHFOO....',
+  '..OOEOFFFFFFFFFFFFOEOO..',
+  '.OEEEOFFFFFFFFFFFFOEEEO.',
+  '.OEEEOFFFFFFFFFFFFOEEEO.',
+  '.OEEEOFFFFFFFFFFFFOEEEO.',
+  '.OEEEOFFFFMMMMFFFFOEEEO.',
+  '.OEEEOFFFMMMMMMFFFOEEEO.',
+  '.OEEEOFFMMMMMMMMFFOEEEO.',
+  '.OEEEOFFMMMMMMMMFFOEEEO.',
+  '..OOEOSSMMMMMMMMSSOEOO..',
+  '....O.OSSSSSSSSSSO.O....',
+  '.......OOSSSSSSOO.......',
+  '.........OOOOOO.........',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+];
+
+const DOG_FLOPPY_1 = [
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........OOOOOOOO........',
+  '......OOHHHHHHHHOO......',
+  '..OOOOFFHFFFFFFHFFOOOO..',
+  '.OEEEOFFFFFFFFFFFFOEEEO.',
+  'OEEEEOFFFFFFFFFFFFOEEEEO',
+  'OEEEEOFFFFFFFFFFFFOEEEEO',
+  'OEEEEOFFFFFFFFFFFFOEEEEO',
+  '.OEEEOFFFFMMMMFFFFOEEEO.',
+  '.OEEEOFFFMMMMMMFFFOEEEO.',
+  '..OOEOFFMMMMMMMMFFOEOO..',
+  '....O.OFFMMMMMMFFO.O....',
+  '.....OOSSMMMMMMSSOO.....',
+  '......OSSSSSSSSSSO......',
+  '.......OOSSSSSSOO.......',
+  '.........OOOOOO.........',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+];
+
+const DOG_POINTY_0 = [
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '....OO............OO....',
+  '...OEEO..........OEEO...',
+  '...OEIEO........OEIEO...',
+  '..OEEIIO.OOOOOO.OIIEEO..',
+  '..OEEIIOOHHHHHHOOIIEEO..',
+  '..OEEFFHHFFFFFFHHFFEEO..',
+  '..OFFFFFFFFFFFFFFFFFFO..',
+  '.OFFFFFFFFFFFFFFFFFFFFO.',
+  '.OFFFFFFFFFFFFFFFFFFFFO.',
+  '.OFFFFFMMMMMMMMMMFFFFFO.',
+  '.OFFFFMMMMMMMMMMMMFFFFO.',
+  '.OFFFFMMMMMMMMMMMMFFFFO.',
+  '.OFSFFMMMMMMMMMMMMFFSFO.',
+  '..OSSFFMMMMMMMMMMFFSSO..',
+  '...OSSSFFMMMMMMFFSSSO...',
+  '....OOSSSSSSSSSSSSOO....',
+  '......OOOOOOOOOOOO......',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+];
+
+const DOG_POINTY_1 = [
+  '........................',
+  '........................',
+  '........................',
+  '....OO............OO....',
+  '...OEEO..........OEEO...',
+  '...OEIEO........OEIEO...',
+  '..OEEIIO........OIIEEO..',
+  '..OEEIIO.OOOOOO.OIIEEO..',
+  '..OEEFFOOHHHHHHOOFFEEO..',
+  '..OEEFFHHFFFFFFHHFFEEO..',
+  '..OFFFFFFFFFFFFFFFFFFO..',
+  '.OFFFFFFFFFFFFFFFFFFFFO.',
+  '.OFFFFFFFFFFFFFFFFFFFFO.',
+  '.OFFFFFMMMMMMMMMMFFFFFO.',
+  '.OFFFFMMMMMMMMMMMMFFFFO.',
+  '.OFFFFMMMMMMMMMMMMFFFFO.',
+  '.OFSFFMMMMMMMMMMMMFFSFO.',
+  '..OSSFFMMMMMMMMMMFFSSO..',
+  '...OSSSFFMMMMMMFFSSSO...',
+  '....OOSSSSSSSSSSSSOO....',
+  '......OOOOOOOOOOOO......',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+  '........................',
+];
+
+function buildFaceOverlays(isCat, mood, frame, blink) {
+  const px = [];
+  const put = (x, y, ch) => px.push([x, y, ch]);
+
+  if (mood === 'love') {
+    const dy = frame === 1 ? -1 : 0;
+    [[6, 11 + dy], [8, 11 + dy], [6, 12 + dy], [7, 12 + dy], [8, 12 + dy], [7, 13 + dy]].forEach(([x, y]) => {
+      put(x, y, 'R');
+      put(23 - x, y, 'R');
+    });
+  } else if (mood === 'jump' || (mood === 'eating' && frame === 1)) {
+    [[6, 12], [7, 11], [8, 12]].forEach(([x, y]) => {
+      put(x, y, 'K');
+      put(23 - x, y, 'K');
+    });
+  } else if (blink) {
+    [[6, 12], [7, 12], [8, 12]].forEach(([x, y]) => {
+      put(x, y, 'K');
+      put(23 - x, y, 'K');
+    });
+  } else {
+    [[7, 11, 'K'], [8, 11, 'W'], [7, 12, 'K'], [8, 12, 'K']].forEach(([x, y, ch]) => {
+      put(x, y, ch);
+      put(23 - x, y, ch);
+    });
+    if (mood === 'hungry') {
+      const browY = frame === 1 ? 10 : 9;
+      put(6, browY, 'K'); put(7, 10, 'K'); put(8, 10, 'K');
+      put(17, browY, 'K'); put(16, 10, 'K'); put(15, 10, 'K');
+    }
+  }
+
+  if (mood === 'happy' || mood === 'love' || mood === 'jump' || mood === 'eating' || mood === 'drinking') {
+    put(5, 14, 'B'); put(6, 14, 'B');
+    put(17, 14, 'B'); put(18, 14, 'B');
+  }
+  if (mood === 'thirsty') {
+    const sy = frame === 1 ? 10 : 9;
+    put(18, sy, 'U');
+    put(18, sy + 1, 'U');
+  }
+
+  if (isCat) {
+    put(11, 14, 'N'); put(12, 14, 'N');
+  } else {
+    put(10, 14, 'K'); put(11, 14, 'K'); put(12, 14, 'K'); put(13, 14, 'K');
+    put(11, 15, 'K'); put(12, 15, 'K');
+  }
+
+  if (mood === 'hungry') {
+    put(10, 17, 'K'); put(11, 16, 'K'); put(12, 16, 'K'); put(13, 17, 'K');
+  } else if (mood === 'thirsty' || mood === 'drinking') {
+    put(10, 16, 'K'); put(11, 16, 'K'); put(12, 16, 'K'); put(13, 16, 'K');
+    put(10, 17, 'K'); put(11, 17, 'T'); put(12, 17, 'T'); put(13, 17, 'K');
+    put(11, 18, 'T'); put(12, 18, 'T');
+    if (frame === 1) {
+      put(11, 19, 'T'); put(12, 19, 'T');
+    }
+  } else if (mood === 'eating') {
+    if (frame === 0) {
+      put(10, 16, 'K'); put(11, 16, 'K'); put(12, 16, 'K'); put(13, 16, 'K');
+      put(10, 17, 'K'); put(11, 17, 'T'); put(12, 17, 'T'); put(13, 17, 'K');
+      put(11, 18, 'K'); put(12, 18, 'K');
+    } else {
+      put(9, 16, 'K'); put(10, 17, 'K'); put(11, 16, 'K');
+      put(12, 16, 'K'); put(13, 17, 'K'); put(14, 16, 'K');
+    }
+  } else {
+    put(9, 16, 'K'); put(10, 17, 'K'); put(11, 16, 'K');
+    put(12, 16, 'K'); put(13, 17, 'K'); put(14, 16, 'K');
+  }
+
+  return px;
+}
+
+const HAT_PIXELS = {
+  party: [
+    '...........YY...........',
+    '..........YYYY..........',
+    '...........OO...........',
+    '..........OAAO..........',
+    '.........OAWWAO.........',
+    '........OAAAAAAO........',
+    '.......OAAWWWWAAO.......',
+    '.......OOOOOOOOOO.......',
+  ],
+  chef: [
+    '........OOOOOOOO........',
+    '......OOWWWWWWWWOO......',
+    '.....OWWWWWWWWWWWWO.....',
+    '.....OWWWGWWWWGWWWO.....',
+    '......OWWWWWWWWWWO......',
+    '.......OWWWWWWWWO.......',
+    '.......OGGGGGGGGO.......',
+    '.......OOOOOOOOOO.......',
+  ],
+  wizard: [
+    '............OO..........',
+    '...........OPPO.........',
+    '..........OPPPO.........',
+    '.........OPPYPPO........',
+    '........OPPPPPPPO.......',
+    '.......OPPPPPPPPPO......',
+    '.....OOPPPPPPPPPPOO.....',
+    '....OOOOOOOOOOOOOOOO....',
+  ],
+  crown: [
+    '........................',
+    '........................',
+    '.......OO..OO..OO.......',
+    '.......OYOOYYOOYO.......',
+    '.......OYYOYYOYYO.......',
+    '.......OYYYRRYYYO.......',
+    '.......OYYYYYYYYO.......',
+    '.......OOOOOOOOOO.......',
+  ],
 };
 
-const Mouth = ({ mood }) => {
-  if (mood === 'hungry') return <Path d="M42 78q8-6 16 0" {...line} />;
-  if (mood === 'thirsty') return (<><Ellipse cx="50" cy="77" rx="6" ry="5" fill="#7a2230" /><Ellipse cx="50" cy="80" rx="3.5" ry="2.2" fill="#ff0088" /></>);
-  return <Path d="M42 73q8 6 16 0" {...line} />;
+const SCARF_PIXELS = {
+  scarf: [
+    { y: 19, row: '.....OOOOOOOOOOOOOO.....' },
+    { y: 20, row: '....OCCCCCCCCCCCCCCO....' },
+    { y: 21, row: '....OCCCCCCCCCCDDCCO....' },
+    { y: 22, row: '.....OOOOOOOOOOCDDCO....' },
+    { y: 23, row: '..............OCDDCO....' },
+    { y: 24, row: '..............OCCCCO....' },
+    { y: 25, row: '...............OOOO.....' },
+  ],
+  bow: [
+    { y: 19, row: '.......OOO....OOO.......' },
+    { y: 20, row: '......OPPPOPPOPPPO......' },
+    { y: 21, row: '......OPPPODDOPPPO......' },
+    { y: 22, row: '.......OOO.OO.OOO.......' },
+  ],
 };
 
-const HATS = {
-  party: (<><Path d="M39 27L50 2L61 27Z" fill="#f43f5e" /><Circle cx="50" cy="3" r="4" fill="#ffd23f" /><Path d="M43 18l14 3M45 12l10 2" stroke="#fff" strokeWidth="2" /></>),
-  chef: (<><Ellipse cx="50" cy="13" rx="17" ry="10" fill="#fff" stroke="#ddd" /><Rect x="38" y="15" width="24" height="11" rx="2" fill="#fff" stroke="#ddd" /></>),
-  wizard: (<><Ellipse cx="50" cy="27" rx="22" ry="5" fill="#4c1d95" /><Path d="M38 27Q46 8 54 1Q56 14 62 27Z" fill="#6d28d9" /><Circle cx="51" cy="18" r="2.5" fill="#ffd23f" /></>),
-  crown: (<><Path d="M35 27V11L43 19L50 6L57 19L65 11V27Z" fill="#f5c518" stroke="#c99a00" /><Circle cx="50" cy="11" r="2.5" fill="#f43f5e" /></>),
-};
-const SCARF_COLORS = { sred: '#e11d48', sblue: '#2563eb' };
-
-const Scarf = ({ k }) => {
-  if (k === 'bow') return (<><Path d="M50 91L37 84V98Z M50 91L63 84V98Z" fill="#7c3aed" /><Circle cx="50" cy="91" r="3.5" fill="#5b21b6" /></>);
-  const c = SCARF_COLORS[k];
-  if (!c) return null;
-  return (<><Path d="M26 84Q50 96 74 84L76 91Q50 103 24 91Z" fill={c} /><Rect x="58" y="90" width="8" height="14" rx="3" fill={c} /></>);
-};
-
-export default function PetFace({ type = 'cat', breed = 'kampung', size = 110, mood = 'happy', eq }) {
+export function buildHeadGrid(type, breed, mood, eq, frame = 0, blink = false) {
   const b = breedOf(type, breed);
-  const cat = type === 'cat';
+  const isCat = type === 'cat';
+  const f = frame ? 1 : 0;
+  const base = isCat
+    ? (f ? CAT_BASE_1 : CAT_BASE_0)
+    : b.pointy
+      ? (f ? DOG_POINTY_1 : DOG_POINTY_0)
+      : (f ? DOG_FLOPPY_1 : DOG_FLOPPY_0);
+
+  const grid = base.map(r => r.split(''));
+
+  // Corak khas ras (tabby, tuksedo, spot putih kuping hitam, susu)
+  if (b.pattern === 'tabby') {
+    [[10, 8], [13, 8], [10, 9], [13, 9], [11, 9], [12, 9]].forEach(([x, y]) => {
+      if (grid[y]?.[x] === 'F' || grid[y]?.[x] === 'H') grid[y][x] = 'E';
+    });
+  } else if (b.pattern === 'tuxedo') {
+    [[11, 10], [12, 10], [11, 11], [12, 11], [10, 12], [11, 12], [12, 12], [13, 12]].forEach(([x, y]) => {
+      if (grid[y]?.[x] === 'F' || grid[y]?.[x] === 'H') grid[y][x] = 'M';
+    });
+  } else if (b.pattern === 'spot') {
+    [[5, 10], [6, 10], [5, 11], [17, 10], [18, 10], [18, 11]].forEach(([x, y]) => {
+      if (grid[y]?.[x] === 'F' || grid[y]?.[x] === 'H') grid[y][x] = 'E';
+    });
+  } else if (b.pattern === 'susu') {
+    [[5, 9], [6, 9], [5, 10], [17, 10], [18, 10]].forEach(([x, y]) => {
+      if (grid[y]?.[x] === 'F' || grid[y]?.[x] === 'H') grid[y][x] = 'E';
+    });
+  }
+
+  for (const [x, y, ch] of buildFaceOverlays(isCat, mood, f, blink)) {
+    if (grid[y] && x >= 0 && x < 24) grid[y][x] = ch;
+  }
+
+  const scarfKey = eq?.scarf;
+  if (scarfKey === 'bow') {
+    for (const { y, row } of SCARF_PIXELS.bow) {
+      for (let x = 0; x < 24; x++) if (row[x] !== '.') grid[y][x] = row[x];
+    }
+  } else if (scarfKey === 'sred' || scarfKey === 'sblue') {
+    for (const { y, row } of SCARF_PIXELS.scarf) {
+      for (let x = 0; x < 24; x++) if (row[x] !== '.') grid[y][x] = row[x];
+    }
+  }
+
+  const hatRows = eq?.hat ? HAT_PIXELS[eq.hat] : null;
+  if (hatRows) {
+    hatRows.forEach((row, y) => {
+      for (let x = 0; x < 24; x++) if (row[x] !== '.') grid[y][x] = row[x];
+    });
+  }
+
+  const scarfMain = scarfKey === 'sblue' ? '#2563EB' : '#E11D48';
+  const scarfDark = scarfKey === 'sblue' ? '#1D4ED8' : '#BE123C';
+  const palette = {
+    O: '#1E1B2E',
+    F: b.fur,
+    H: b.hi || b.fur,
+    S: b.sh || b.ear,
+    E: b.ear,
+    I: b.earIn || '#F3A6B8',
+    M: b.muz,
+    B: '#FF9BB3',
+    N: '#F47292',
+    K: '#1E1B2E',
+    W: '#FFFFFF',
+    Q: '#475569',
+    U: '#38BDF8',
+    R: '#F43F5E',
+    T: '#FF6B9D',
+    Y: '#FACC15',
+    A: '#F43F5E',
+    G: '#E2E8F0',
+    P: '#7C3AED',
+    D: '#5B21B6',
+    C: scarfMain,
+  };
+  if (scarfKey === 'sred' || scarfKey === 'sblue') palette.D = scarfDark;
+
+  return { grid, palette };
+}
+
+const FACE_CACHE = new Map();
+const MAX_FACE_CACHE = 160;
+
+function compileFacePaths(type, breed, mood, eq, frame = 0, blink = false) {
+  const hat = eq?.hat || '';
+  const scarf = eq?.scarf || '';
+  const key = `${type}|${breed}|${mood}|${hat}|${scarf}|${frame}|${blink ? 1 : 0}`;
+  if (FACE_CACHE.has(key)) return FACE_CACHE.get(key);
+
+  const { grid, palette } = buildHeadGrid(type, breed, mood, { hat, scarf }, frame, blink);
+  const byColor = new Map();
+  for (let y = 0; y < grid.length; y++) {
+    let x = 0;
+    while (x < 24) {
+      const ch = grid[y][x];
+      const fill = palette[ch];
+      if (ch === '.' || !fill) { x++; continue; }
+      let len = 1;
+      while (x + len < 24 && grid[y][x + len] === ch) len++;
+      const seg = `M${x} ${y}h${len}v1.03h-${len}z`;
+      byColor.set(fill, (byColor.get(fill) || '') + seg);
+      x += len;
+    }
+  }
+  const paths = Array.from(byColor.entries()).map(([fill, d]) => ({ fill, d }));
+  if (FACE_CACHE.size >= MAX_FACE_CACHE) {
+    FACE_CACHE.delete(FACE_CACHE.keys().next().value);
+  }
+  FACE_CACHE.set(key, paths);
+  return paths;
+}
+
+const PetFace = React.memo(function PetFace({
+  type = 'cat',
+  breed = 'kampung',
+  size = 110,
+  mood = 'happy',
+  eq,
+  frame = 0,
+  blink = false,
+}) {
+  const hat = eq?.hat || '';
+  const scarf = eq?.scarf || '';
+  const paths = useMemo(
+    () => compileFacePaths(type, breed, mood, { hat, scarf }, frame, blink),
+    [type, breed, mood, hat, scarf, frame, blink],
+  );
+
   return (
-    <Svg width={size} height={size} viewBox="0 0 100 106">
-      {cat ? (
-        <><Path d="M16 42L21 8L46 24Z" fill={b.ear} /><Path d="M84 42L79 8L54 24Z" fill={b.ear} /></>
-      ) : b.pointy ? (
-        <><Path d="M14 44L22 6L48 22Z" fill={b.ear} /><Path d="M86 44L78 6L52 22Z" fill={b.ear} /></>
-      ) : (
-        <>
-          <Ellipse cx="17" cy="52" rx="12" ry="24" fill={b.ear} rotation="14" origin="17, 52" />
-          <Ellipse cx="83" cy="52" rx="12" ry="24" fill={b.ear} rotation="-14" origin="83, 52" />
-        </>
-      )}
-      {cat ? (
-        <><Ellipse cx="50" cy="57" rx="37" ry="33" fill={b.fur} /><Ellipse cx="50" cy="68" rx="15" ry="11" fill={b.muz} opacity={0.7} /></>
-      ) : (
-        <><Ellipse cx="50" cy="54" rx="33" ry="31" fill={b.fur} /><Ellipse cx="50" cy="68" rx="19" ry="15" fill={b.muz} /></>
-      )}
-      <Eyes mood={mood} />
-      {cat ? <Path d="M45 63h10l-5 5z" fill="#e58a95" /> : (<><Ellipse cx="50" cy="61" rx="8" ry="5.5" fill="#222" /><Path d="M50 66v7" stroke="#222" strokeWidth="2" /></>)}
-      <Mouth mood={mood} />
-      {eq && eq.scarf ? <Scarf k={eq.scarf} /> : null}
-      {eq && eq.hat ? HATS[eq.hat] || null : null}
+    <Svg width={size} height={size * (26 / 24)} viewBox="0 0 24 26">
+      {paths.map(p => (
+        <Path
+          key={p.fill}
+          d={p.d}
+          fill={p.fill}
+          shapeRendering="crispEdges"
+        />
+      ))}
     </Svg>
   );
-}
+});
+
+export default PetFace;
