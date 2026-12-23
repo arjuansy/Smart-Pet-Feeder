@@ -229,11 +229,11 @@ export default function RunSheet({ run, kind, pet, onClose }) {
   const showScene = feed ? run.g > 0 : (run.s || 0) > 0;
 
   return (
-    <Sheet visible onClose={canClose ? onClose : () => {}}>
+    <Sheet visible scrollable={!celebrate} onClose={canClose ? onClose : () => {}}>
       {celebrate ? (
-        <View style={rs.center}>
-          <ConfettiBurst active />
-          <View style={[rs.celebBadge, { backgroundColor: feed ? COLORS.orangeSoft : COLORS.blueSoft }]}>
+        <View style={rs.celebRoot}>
+          <View style={rs.center}>
+            <View style={[rs.celebBadge, { backgroundColor: feed ? COLORS.orangeSoft : COLORS.blueSoft }]}>
             <Icon name={feed ? 'sparkle' : 'droplet'} size={15} color={feed ? COLORS.orangeText : COLORS.blueText} />
             <D style={rs.celebBadgeT}>
               {feed ? 'Porsi selesai!' : 'Air mangkuk terisi!'}
@@ -258,6 +258,8 @@ export default function RunSheet({ run, kind, pet, onClose }) {
           >
             Selesai
           </GameButton>
+          </View>
+          <ConfettiBurst active />
         </View>
       ) : (
         <View>
@@ -357,7 +359,8 @@ const rs = StyleSheet.create({
     borderRadius: RADII.pill,
     backgroundColor: COLORS.kibbleLight,
   },
-  center: { alignItems: 'center', overflow: 'hidden', paddingTop: SPACE.sm },
+  celebRoot: { width: '100%', position: 'relative', overflow: 'hidden' },
+  center: { width: '100%', alignItems: 'center', paddingTop: SPACE.xs },
   celebBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -367,7 +370,7 @@ const rs = StyleSheet.create({
     borderRadius: RADII.pill,
     borderWidth: BORDERS.card,
     borderColor: SEMANTIC.border.card,
-    marginBottom: SPACE.md,
+    marginBottom: SPACE.sm,
   },
   celebBadgeT: { fontSize: TYPO.size.base, fontWeight: TYPO.weight.label, color: SEMANTIC.text.primary },
   celebDesc: { fontSize: TYPO.size.base, fontWeight: TYPO.weight.desc, color: SEMANTIC.text.secondary, marginVertical: SPACE.sm, textAlign: 'center' },

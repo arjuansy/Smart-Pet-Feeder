@@ -1,10 +1,10 @@
 /*
- * Smart Pet Feeder — Firmware ESP32 (Terkorelasi Penuh dengan Aplikasi Mobile)
- * ============================================================================
+ * Smart Pet Feeder — Firmware ESP32 (Terkorelasi Penuh dengan Aplikasi & Rangkaian Excel)
+ * =======================================================================================
  * Fitur utama:
- * 1. WiFiManager AP ("SmartPetCare-Setup") + mDNS ("petfeeder.local")
+ * 1. WiFiManager AP ("SmartPetCare-Setup" / "12345678") + timeout koneksi 15 dtk + mDNS ("petfeeder.local")
  * 2. REST API terproteksi X-Token + dukungan CORS:
- *    - GET  /              : Info ringkas perangkat (IP, RSSI, uptime, jadwal)
+ *    - GET  /              : Info ringkas perangkat (IP, RSSI, uptime, jadwal, status sensor)
  *    - GET  /api/status    : Telemetry sensor real-time (sesuai device.js)
  *    - POST /api/feed      : Pemberian pakan manual 5–100 g + batas aman 150 g
  *    - POST /api/pump      : Pengisian air manual + anti dry-run + batas maks 15 dtk
@@ -12,14 +12,19 @@
  *    - POST /api/schedule  : Sinkronisasi maks. 8 jadwal dari aplikasi ke RTC + NVS
  * 3. Eksekusi jadwal otomatis OFFLINE menggunakan RTC DS3231 (Harian / Hari kerja / Akhir pekan)
  * 4. Sinkronisasi jam NTP otomatis (WIB UTC+7) saat Wi-Fi terhubung jika RTC belum diset
- * 5. Saklar modular ENABLE_LOADCELL & ENABLE_WATER_SENSORS agar langsung jalan di rangkaian saat ini
+ * 5. Sesuai Panduan_Rangkaian_Smart_Pet_Feeder.xlsx:
+ *    - Servo MG996R 360° putar terus (1500 us berhenti, 1700 us berputar) di GPIO 27
+ *    - Relay pompa 5V di GPIO 16 (Active LOW)
+ *    - Float switch bawah (GPIO 33, INPUT_PULLUP) & atas (GPIO 34, pull-up luar 10k)
+ *    - Tombol manual (GPIO 17): tekan singkat = beri pakan 20 g, tahan 5 dtk = reset Wi-Fi
+ *    - LED status (GPIO 13): nyala = online, kedip cepat = feed/pump, kedip lambat = offline
  *
  * Library Arduino IDE yang dibutuhkan:
  * - WiFiManager (tzapu)
  * - RTClib (Adafruit)
  * - ArduinoJson (v7.x)
  * - ESP32Servo
- * - (Opsional jika ENABLE_LOADCELL == 1) HX711 (bogde)
+ * - (Aktifkan setelah install library) HX711 Arduino Library (bogde) jika ENABLE_LOADCELL == 1
  */
 
 #include <WiFi.h>
@@ -34,11 +39,11 @@
 #include <time.h>
 
 // ===================== SAKLAR MODULAR HARDWARE =====================
-// Ubah ke 1 jika modul fisik sudah terpasang pada ESP32
-#define ENABLE_LOADCELL      0   // 1 = Load cell + HX711 terpasang
-#define ENABLE_WATER_SENSORS 0   // 1 = Sensor air XKC-Y25-V (bawah & atas) terpasang
-#define ENABLE_PUMP_RELAY    1   // 1 = Relay/MOSFET pompa DC 5V terpasang
-#define PUMP_ACTIVE_LOW      0   // 1 jika modul relay aktif LOW, 0 jika aktif HIGH
+#define ENABLE_LOADCELL      0   // Ubah ke 1 setelah install library HX711 (bogde) & pasang load cell
+#define ENABLE_WATER_SENSORS 1   // 1 = Float switch bawah (GPIO 33) & atas (GPIO 34) aktif
+#define ENABLE_PUMP_RELAY    1   // 1 = Modul relay pompa 5V di GPIO 16 aktif
+#define PUMP_ACTIVE_LOW      1   // 1 = Modul relay 5V aktif LOW (umum), ubah ke 0 jika aktif HIGH
+#define SERVO_CONTINUOUS     1   // 1 = Servo MG996R 360° putar terus, 0 = Servo sudut 180° biasa
 
 #if ENABLE_LOADCELL
 #include <HX711.h>
@@ -50,40 +55,51 @@ const char* API_TOKEN = "rahasia123";   // Harus sama dengan API Token di Pengat
 const long  GMT_OFFSET_SEC = 7 * 3600;  // WIB (UTC+7); ubah ke 8*3600 (WITA) / 9*3600 (WIT)
 const int   DAYLIGHT_OFFSET_SEC = 0;
 
-// ===================== PEMETAAN PIN ESP32 =====================
-const int HOPPER_TRIG     = 26;  // Ultrasonik stok pakan (HC-SR04)
-const int HOPPER_ECHO     = 25;
-const int TANK_TRIG       = 23;  // Ultrasonik tangki air
-const int TANK_ECHO       = 32;
-const int SERVO_PIN       = 27;  // Servo katup pakan (MG996R / SG90)
+// ===================== PEMETAAN PIN ESP32 (SESUAI EXCEL) =====================
+const int HOPPER_TRIG     = 26;  // HC-SR04 #1 stok pakan (Trig)
+const int HOPPER_ECHO     = 25;  // HC-SR04 #1 stok pakan (Echo lewat pembagi 1k + 2k)
+const int TANK_TRIG       = 23;  // HC-SR04 #2 tangki air (Trig)
+const int TANK_ECHO       = 32;  // HC-SR04 #2 tangki air (Echo lewat pembagi 1k + 2k)
+const int SERVO_PIN       = 27;  // Servo MG996R 360° putar terus
 
-const int PUMP_PIN        = 14;  // Output relay/MOSFET pompa air DC 5V
-const int WATER_LOW_PIN   = 33;  // XKC-Y25-V batas bawah mangkuk air
-const int WATER_HIGH_PIN  = 34;  // XKC-Y25-V batas atas mangkuk air (input-only GPIO)
+const int PUMP_PIN        = 16;  // Modul relay 5V pompa air (IN)
+const int WATER_LOW_PIN   = 33;  // Float switch bawah (INPUT_PULLUP ke GND)
+const int WATER_HIGH_PIN  = 34;  // Float switch atas (input-only + pull-up luar 10k ke 3V3)
 
 const int HX711_DOUT_PIN  = 18;  // HX711 DT (jika ENABLE_LOADCELL == 1)
 const int HX711_SCK_PIN   = 19;  // HX711 SCK
 
+const int BUTTON_PIN      = 17;  // Tombol manual (INPUT_PULLUP ke GND)
+const int LED_STATUS_PIN  = 13;  // LED status (lewat resistor 220 ohm ke GND)
+
 // ===================== KALIBRASI & BATAS AMAN =====================
-// Sesuaikan nilai mm ini dengan tinggi fisik wadah hopper & tangki air Anda
 const int HOPPER_KOSONG_MM = 250;
 const int HOPPER_PENUH_MM  = 50;
 const int TANK_EMPTY_MM    = 150;
 const int TANK_FULL_MM     = 30;
 
+// Kalibrasi Servo MG996R 360° putar terus (mikrodetik)
+const int SERVO_STOP_US    = 1500; // Berhenti (sesuaikan 1480-1520 jika masih merayap pelan)
+const int SERVO_RUN_US     = 1700; // Berputar (ganti ke 1300 jika ingin putar arah sebaliknya)
+// Cadangan jika SERVO_CONTINUOUS == 0 (servo 180° biasa)
 const int SERVO_CLOSE_ANGLE = 0;
 const int SERVO_OPEN_ANGLE  = 90;
 
+// Orientasi Float Switch (ubah ke false jika kondisi pelampung terbalik saat dites)
+const bool FLOAT_LOW_ACTIVE_LOW  = true; // true: LOW (saklar tutup ke GND) = air rendah
+const bool FLOAT_HIGH_ACTIVE_LOW = true; // true: LOW (saklar tutup ke GND) = air penuh
+
 const int MIN_PORT_G       = 5;
 const int MAX_PORT_G       = 100;
+const int MANUAL_FEED_G    = 20;     // Porsi default saat tombol manual GPIO 17 ditekan singkat
 const int SAFE_BOWL_G      = 150;    // Batas aman pakan mangkuk (sesuai SAFE_G di aplikasi)
-const unsigned long MS_PER_GRAM = 100;    // Kalibrasi waktu buka servo sebelum HX711 aktif
-const unsigned long MAX_FEED_MS = 10000;  // Maksimal servo terbuka 10 detik
-const unsigned long MAX_PUMP_MS = 15000;  // Maksimal pompa menyala 15 detik (anti banjir)
-const unsigned long DEFAULT_PUMP_MS = 4000; // Durasi isi air saat sensor mangkuk belum dipasang
+const unsigned long MS_PER_GRAM     = 100;   // Kalibrasi durasi putar servo per gram
+const unsigned long MAX_FEED_MS     = 10000; // Maksimal servo berputar 10 detik
+const unsigned long MAX_PUMP_MS     = 15000; // Maksimal pompa menyala 15 detik (anti banjir)
+const unsigned long DEFAULT_PUMP_MS = 4000;  // Durasi isi air saat sensor air dimatikan
 
 #if ENABLE_LOADCELL
-const float HX711_CALIBRATION = 420.0f;   // Sesuaikan hasil kalibrasi load cell Anda
+const float HX711_CALIBRATION = 420.0f;      // Sesuaikan hasil kalibrasi load cell Anda
 #endif
 
 // ===================== STRUKTUR JADWAL OFFLINE =====================
@@ -120,6 +136,13 @@ unsigned long pumpDurationMs = 0;
 
 unsigned long lastSchedCheckMs = 0;
 unsigned long lastWifiCheckMs = 0;
+unsigned long lastLedToggleMs = 0;
+bool ledState = false;
+
+// State tombol manual (debounce + deteksi tekan lama 5 detik untuk reset Wi-Fi)
+bool btnWasPressed = false;
+unsigned long btnPressStartMs = 0;
+bool btnLongTriggered = false;
 
 // ===================== UTILITAS CORS & AUTH =====================
 void sendCorsHeaders() {
@@ -155,7 +178,23 @@ bool checkAuth() {
   return true;
 }
 
-// ===================== AKTUATOR POMPA =====================
+// ===================== AKTUATOR SERVO & POMPA =====================
+void servoStartFeed() {
+#if SERVO_CONTINUOUS
+  servo.writeMicroseconds(SERVO_RUN_US);
+#else
+  servo.write(SERVO_OPEN_ANGLE);
+#endif
+}
+
+void servoStopFeed() {
+#if SERVO_CONTINUOUS
+  servo.writeMicroseconds(SERVO_STOP_US);
+#else
+  servo.write(SERVO_CLOSE_ANGLE);
+#endif
+}
+
 void setPumpOutput(bool on) {
 #if ENABLE_PUMP_RELAY
   if (PUMP_ACTIVE_LOW) {
@@ -192,7 +231,6 @@ int bacaJarakMm(int trig, int echo) {
   if (valid == 0) return -1;
   if (valid == 1) return v[0];
   if (valid == 2) return (v[0] + v[1]) / 2;
-  // Sort 3 nilai untuk ambil median
   if (v[0] > v[1]) { int t = v[0]; v[0] = v[1]; v[1] = t; }
   if (v[1] > v[2]) { int t = v[1]; v[1] = v[2]; v[2] = t; }
   if (v[0] > v[1]) { int t = v[0]; v[0] = v[1]; v[1] = t; }
@@ -213,12 +251,13 @@ int bacaBeratMangkukG() {
     return g < 0 ? 0 : (int)round(g);
   }
 #endif
-  return 0; // Dummy aman sebelum load cell HX711 dipasang
+  return 0;
 }
 
 bool bacaAirRendah() {
 #if ENABLE_WATER_SENSORS
-  return digitalRead(WATER_LOW_PIN) == LOW;
+  int val = digitalRead(WATER_LOW_PIN);
+  return FLOAT_LOW_ACTIVE_LOW ? (val == LOW) : (val == HIGH);
 #else
   return false;
 #endif
@@ -226,7 +265,8 @@ bool bacaAirRendah() {
 
 bool bacaAirPenuh() {
 #if ENABLE_WATER_SENSORS
-  return digitalRead(WATER_HIGH_PIN) == HIGH;
+  int val = digitalRead(WATER_HIGH_PIN);
+  return FLOAT_HIGH_ACTIVE_LOW ? (val == LOW) : (val == HIGH);
 #else
   return false;
 #endif
@@ -317,7 +357,7 @@ void loadSchedulesFromNvs() {
   }
 }
 
-// ===================== LOGIKA EKSEKUSI PAKAN & POMPA =====================
+// ===================== LOGIKA EKSEKUSI PAKAN, POMPA, TOMBOL & LED =====================
 bool mulaiBeriPakan(int grams, unsigned long& outOpenMs, String& errOut) {
   if (feeding) {
     errOut = "busy";
@@ -336,20 +376,20 @@ bool mulaiBeriPakan(int grams, unsigned long& outOpenMs, String& errOut) {
   unsigned long openMs = (unsigned long)grams * MS_PER_GRAM;
   if (openMs > MAX_FEED_MS) openMs = MAX_FEED_MS;
 
-  servo.write(SERVO_OPEN_ANGLE);
+  servoStartFeed();
   feeding = true;
   feedStartMs = millis();
   feedDurationMs = openMs;
   outOpenMs = openMs;
-  Serial.printf("[FEED] Mulai %d g, servo terbuka %lu ms\n", grams, openMs);
+  Serial.printf("[FEED] Mulai %d g, servo berputar %lu ms\n", grams, openMs);
   return true;
 }
 
 void handleFeedingLoop() {
   if (feeding && (millis() - feedStartMs >= feedDurationMs)) {
-    servo.write(SERVO_CLOSE_ANGLE);
+    servoStopFeed();
     feeding = false;
-    Serial.println("[FEED] Selesai, servo menutup.");
+    Serial.println("[FEED] Selesai, servo berhenti.");
   }
 }
 
@@ -364,9 +404,67 @@ void handlePumpingLoop() {
   }
 }
 
+void handleButtonLoop() {
+  bool pressed = (digitalRead(BUTTON_PIN) == LOW);
+  unsigned long now = millis();
+
+  if (pressed && !btnWasPressed) {
+    btnWasPressed = true;
+    btnPressStartMs = now;
+    btnLongTriggered = false;
+  } else if (pressed && btnWasPressed) {
+    // Tahan tombol manual selama 5 detik -> reset Wi-Fi & buka portal setup
+    if (!btnLongTriggered && (now - btnPressStartMs >= 5000)) {
+      btnLongTriggered = true;
+      Serial.println("[BTN] Tahan 5 dtk -> Reset kredensial Wi-Fi & restart...");
+      WiFiManager wm;
+      wm.resetSettings();
+      delay(300);
+      ESP.restart();
+    }
+  } else if (!pressed && btnWasPressed) {
+    unsigned long held = now - btnPressStartMs;
+    btnWasPressed = false;
+    // Tekan singkat (50 ms - 2000 ms) -> beri pakan manual 20 g
+    if (!btnLongTriggered && held >= 50 && held < 2000) {
+      unsigned long openMs = 0;
+      String err;
+      if (mulaiBeriPakan(MANUAL_FEED_G, openMs, err)) {
+        Serial.printf("[BTN] Tombol manual ditekan -> beri pakan %d g\n", MANUAL_FEED_G);
+      } else {
+        Serial.printf("[BTN] Gagal beri pakan manual: %s\n", err.c_str());
+      }
+    }
+  }
+}
+
+void handleLedLoop() {
+  unsigned long now = millis();
+  if (feeding || pumping) {
+    // Kedip cepat (150 ms) saat servo atau pompa aktif
+    if (now - lastLedToggleMs >= 150) {
+      lastLedToggleMs = now;
+      ledState = !ledState;
+      digitalWrite(LED_STATUS_PIN, ledState ? HIGH : LOW);
+    }
+  } else if (WiFi.status() == WL_CONNECTED) {
+    // Nyala solid saat online & standby
+    if (!ledState) {
+      ledState = true;
+      digitalWrite(LED_STATUS_PIN, HIGH);
+    }
+  } else {
+    // Kedip lambat (1500 ms) saat mode offline RTC
+    if (now - lastLedToggleMs >= 1500) {
+      lastLedToggleMs = now;
+      ledState = !ledState;
+      digitalWrite(LED_STATUS_PIN, ledState ? HIGH : LOW);
+    }
+  }
+}
+
 // Cek kecocokan hari pengulangan: "Harian" | "Hari kerja" | "Akhir pekan"
 bool matchRepeatDay(const char* rep, uint8_t dow) {
-  // RTClib dayOfTheWeek(): 0 = Minggu, 1 = Senin ... 6 = Sabtu
   if (strcmp(rep, "Hari kerja") == 0) return (dow >= 1 && dow <= 5);
   if (strcmp(rep, "Akhir pekan") == 0) return (dow == 0 || dow == 6);
   return true; // default "Harian"
@@ -388,7 +486,6 @@ void handleOfflineSchedulesLoop() {
     if (!matchRepeatDay(s.rep, dow)) continue;
 
     int schedMins = s.hour * 60 + s.minute;
-    // Toleransi 5 menit sesuai logic.js di aplikasi mobile
     if (nowMins >= schedMins && (nowMins - schedMins) <= 5) {
       int hop = hopperPersen();
       if (hop == 0) {
@@ -401,7 +498,7 @@ void handleOfflineSchedulesLoop() {
       if (mulaiBeriPakan(s.grams, openMs, err)) {
         s.lastRunYmd = todayYmd;
         Serial.printf("[SCHED] Menjalankan jadwal %s (%d g, %s)\n", s.timeStr, s.grams, s.rep);
-        break; // Jalankan satu jadwal dulu agar servo tidak tumpang tindih
+        break;
       } else {
         Serial.printf("[SCHED] %s ditunda: %s\n", s.timeStr, err.c_str());
         s.lastRunYmd = todayYmd;
@@ -507,7 +604,6 @@ void handlePump() {
     return;
   }
 
-  // Jalankan pompa non-blocking dengan batas aman maks 15 detik
   unsigned long durMs = ENABLE_WATER_SENSORS ? MAX_PUMP_MS : DEFAULT_PUMP_MS;
   setPumpOutput(true);
   pumping = true;
@@ -565,10 +661,15 @@ void setup() {
   Serial.begin(115200);
   delay(200);
 
-  // Inisialisasi Servo (posisi tertutup)
+  // Inisialisasi LED Status & Tombol Manual
+  pinMode(LED_STATUS_PIN, OUTPUT);
+  digitalWrite(LED_STATUS_PIN, LOW);
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+
+  // Inisialisasi Servo (langsung berhenti di 1500 us untuk servo 360°)
   servo.setPeriodHertz(50);
   servo.attach(SERVO_PIN, 500, 2400);
-  servo.write(SERVO_CLOSE_ANGLE);
+  servoStopFeed();
 
   // Inisialisasi Pompa (posisi mati)
 #if ENABLE_PUMP_RELAY
@@ -576,14 +677,14 @@ void setup() {
   setPumpOutput(false);
 #endif
 
-  // Inisialisasi Sensor Ultrasonik & Air
+  // Inisialisasi Sensor Ultrasonik & Float Switch
   pinMode(HOPPER_TRIG, OUTPUT);
   pinMode(HOPPER_ECHO, INPUT);
   pinMode(TANK_TRIG, OUTPUT);
   pinMode(TANK_ECHO, INPUT);
 #if ENABLE_WATER_SENSORS
-  pinMode(WATER_LOW_PIN, INPUT);
-  pinMode(WATER_HIGH_PIN, INPUT);
+  pinMode(WATER_LOW_PIN, INPUT_PULLUP); // GPIO 33 pakai pull-up internal
+  pinMode(WATER_HIGH_PIN, INPUT);       // GPIO 34 pakai pull-up eksternal 10k ke 3V3
 #endif
 
   // Inisialisasi Load Cell HX711 (opsional)
@@ -596,10 +697,12 @@ void setup() {
   // Inisialisasi RTC DS3231 & muat jadwal offline dari NVS
   Wire.begin(21, 22);
   rtcOk = rtc.begin();
+  Serial.printf("[RTC] Status: %s\n", rtcOk ? jamRtc().c_str() : "tidak terdeteksi");
   loadSchedulesFromNvs();
 
-  // Koneksi Wi-Fi via WiFiManager (timeout portal 180 detik agar jadwal offline tetap jalan)
+  // Koneksi Wi-Fi via WiFiManager (timeout konek 15 dtk, portal 180 dtk)
   WiFiManager wm;
+  wm.setConnectTimeout(15);
   wm.setConfigPortalTimeout(180);
   if (!wm.autoConnect("SmartPetCare-Setup", "12345678")) {
     Serial.println("[WIFI] Belum terhubung, perangkat lanjut berjalan dalam mode offline RTC.");
@@ -640,6 +743,8 @@ void loop() {
   server.handleClient();
   handleFeedingLoop();
   handlePumpingLoop();
+  handleButtonLoop();
+  handleLedLoop();
   handleOfflineSchedulesLoop();
 
   // Reconnect Wi-Fi ringan tiap 30 detik jika terputus (tanpa memblokir jadwal offline)

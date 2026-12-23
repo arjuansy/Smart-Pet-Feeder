@@ -1,7 +1,7 @@
 // Elemen dekoratif & interaktif bergaya gamifikasi (confetti, stiker pixel-art mangkuk/mainan, dekorasi latar).
 // Menghormati pengaturan Reduce Motion (AccessibilityInfo) dengan mematikan animasi berulang.
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Rect, Circle, Path } from 'react-native-svg';
 import { COLORS, RADII, TYPO, TOUCH, useReduceMotion } from '../theme';
 
@@ -104,31 +104,37 @@ export function PixelToy({ isCat = true, onPlay }) {
 
 const CONFETTI_COLORS = ['#FFCB1F', '#FF6B1A', '#EC4899', '#22C55E', '#38BDF8', '#A855F7'];
 
-export function ConfettiBurst({ active = true }) {
+const CONFETTI_COUNT = 22;
+
+export function ConfettiBurst({ active = true, fullScreen = false }) {
   const reducedMotion = useReduceMotion();
+  const { height: winH } = useWindowDimensions();
+  const fallDist = fullScreen ? Math.max(320, Math.round(winH * 0.65)) : 250;
+
   const pieces = useRef(
-    Array.from({ length: 14 }, (_, i) => ({
+    Array.from({ length: CONFETTI_COUNT }, (_, i) => ({
       v: new Animated.Value(0),
-      left: 6 + ((i * 7) % 88),
-      dx: ((i % 2 === 0 ? 1 : -1) * (10 + (i % 4) * 8)),
+      dx: (i % 2 === 0 ? 1 : -1) * (5 + (i % 3) * 5),
       color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
-      w: i % 3 === 0 ? 10 : 7,
-      h: i % 2 === 0 ? 10 : 6,
-      delay: (i % 5) * 90,
+      w: i % 3 === 0 ? 9 : 7,
+      h: i % 2 === 0 ? 9 : 5,
+      delay: ((i * 7) % 9) * 105,
+      dur: 1350 + (i % 4) * 180,
     })),
   ).current;
 
   useEffect(() => {
     if (!active || reducedMotion) return undefined;
-    const anims = pieces.map(p =>
-      Animated.loop(
+    const anims = pieces.map(p => {
+      p.v.setValue(0);
+      return Animated.loop(
         Animated.sequence([
           Animated.delay(p.delay),
-          Animated.timing(p.v, { toValue: 1, duration: 1500, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+          Animated.timing(p.v, { toValue: 1, duration: p.dur, easing: Easing.out(Easing.quad), useNativeDriver: true }),
           Animated.timing(p.v, { toValue: 0, duration: 0, useNativeDriver: true }),
         ]),
-      ),
-    );
+      );
+    });
     anims.forEach(a => a.start());
     return () => anims.forEach(a => a.stop());
   }, [active, reducedMotion, pieces]);
@@ -136,21 +142,21 @@ export function ConfettiBurst({ active = true }) {
   if (!active || reducedMotion) return null;
 
   return (
-    <View pointerEvents="none" style={ds.confettiWrap}>
+    <View
+      pointerEvents="none"
+      style={[ds.confettiWrap, fullScreen && ds.confettiFull]}
+    >
       {pieces.map((p, i) => (
         <Animated.View
           key={`cf-${i}`}
           style={{
-            position: 'absolute',
-            top: 0,
-            left: `${p.left}%`,
             width: p.w,
             height: p.h,
             borderRadius: i % 3 === 0 ? 99 : 2,
             backgroundColor: p.color,
             opacity: p.v.interpolate({ inputRange: [0, 0.1, 0.85, 1], outputRange: [0, 1, 0.9, 0] }),
             transform: [
-              { translateY: p.v.interpolate({ inputRange: [0, 1], outputRange: [-10, 180] }) },
+              { translateY: p.v.interpolate({ inputRange: [0, 1], outputRange: [-14, fallDist] }) },
               { translateX: p.v.interpolate({ inputRange: [0, 1], outputRange: [0, p.dx] }) },
               { rotate: p.v.interpolate({ inputRange: [0, 1], outputRange: ['0deg', i % 2 ? '260deg' : '-260deg'] }) },
             ],
@@ -229,9 +235,23 @@ const ds = StyleSheet.create({
     justifyContent: 'center',
   },
   confettiWrap: {
-    ...StyleSheet.absoluteFillObject,
-    height: 190,
-    zIndex: 10,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    paddingHorizontal: 6,
+    overflow: 'hidden',
+    zIndex: 99,
+  },
+  confettiFull: {
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   todPill: {
     paddingHorizontal: 8,

@@ -1,6 +1,7 @@
 // State aplikasi (Context). Menyatukan state profil hewan, state fisik perangkat bersama (1 ESP32),
 // mesin jadwal RTC, persistensi AsyncStorage, dan sinkronisasi HTTP ESP32.
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { SHOP, MAX_PETS, MAX_SCHED, MIN_PORT_G, MAX_PORT_G } from './data';
@@ -9,6 +10,7 @@ import {
   cleanName, hm, hms, dayKey, mins, minsOf, allClaimed,
 } from './logic';
 import { device } from './device';
+import { initAudio, setAudioConfig as applyAudioConfig, handleAppStateAudio, playSfx } from './audio';
 
 const KEY = 'petfeeder.v3';
 export const OFF_MSG = 'Offline: perintah jarak jauh belum bisa dikirim. Jadwal RTC tetap berjalan.';
@@ -68,7 +70,14 @@ export function AppProvider({ children }) {
         if (loaded) st = loaded;
       } catch (e) { /* pakai data awal */ }
       ref.current = st; setS(st);
+      initAudio(st.audioCfg || { bgm: true, sfx: true });
     })();
+  }, []);
+
+  // Jeda BGM otomatis saat aplikasi ke background & lanjutkan saat dibuka lagi
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', handleAppStateAudio);
+    return () => sub.remove();
   }, []);
 
   // Simpan perubahan dengan debounce 400ms agar ketukan cepat tidak memblokir JS bridge
@@ -102,12 +111,16 @@ export function AppProvider({ children }) {
           pets: applySharedHw(x.pets, st),
         }));
       }
-      if (!silent) toast('Data sensor ESP32 diperbarui.');
+      if (!silent) {
+        toast('Data sensor ESP32 diperbarui.');
+        playSfx('connected');
+      }
       return true;
     } catch (err) {
       commit(x => ({ ...x, online: false }));
       if (!silent) {
         toast(err.name === 'AbortError' ? 'Timeout: ESP32 tidak merespons.' : `ESP32 offline (${err.message})`);
+        playSfx('alert');
       }
       return false;
     } finally {
@@ -170,6 +183,13 @@ export function AppProvider({ children }) {
       }));
     },
 
+    // ---- musik latar (BGM) & efek suara (SFX) ----
+    setAudioConfig: patch => {
+      const next = { ...(ref.current?.audioCfg || { bgm: true, sfx: true }), ...patch };
+      commit(s => ({ ...s, audioCfg: next }));
+      applyAudioConfig(next);
+    },
+
     // ---- konfigurasi perangkat ESP32 ----
     saveDeviceConfig: patch => {
       commit(s => ({
@@ -213,6 +233,7 @@ export function AppProvider({ children }) {
     },
     pat: () => {
       upCur(p => ({ ...p, pats: p.pats + 1 }));
+      playSfx('happy');
       try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch (e) { /* abaikan */ }
     },
 
@@ -227,17 +248,19 @@ export function AppProvider({ children }) {
         pets: x.pets.map((q, i) => (i === x.pi ? log({ ...q, claimed }, '🪙', 'Misi diklaim', '+50 koin') : q)),
       }));
       toast(st ? `Semua misi tuntas! Streak ${s.streak + 1} hari.` : '+50 koin diklaim!');
+      playSfx('happy');
       buzz();
     },
     buy: k => {
       const x = SHOP.find(i => i.k === k), s = ref.current;
       if (!x || s.own[k]) return;
-      if (s.coins < x.p) { toast('Koin belum cukup. Selesaikan misi dulu ya!'); return; }
+      if (s.coins < x.p) { playSfx('alert'); toast('Koin belum cukup. Selesaikan misi dulu ya!'); return; }
       commit(z => ({
         ...z, coins: z.coins - x.p, own: { ...z.own, [k]: true },
         pets: z.pets.map((q, i) => (i === z.pi ? log({ ...q, eq: { ...q.eq, [x.slot]: k } }, '🛍️', `Beli ${x.n}`, `-${x.p} koin`) : q)),
       }));
       toast(`${cur.name} sekarang memakai ${x.n}!`);
+      playSfx('happy');
       buzz();
     },
     equip: k => {
@@ -300,13 +323,14 @@ export function AppProvider({ children }) {
     feedManual: async (emit, customGrams) => {
       const s = ref.current;
       if (busy.current) return false;
-      if (!s.online) { toast(OFF_MSG); return false; }
+      if (!s.online) { playSfx('alert'); toast(OFF_MSG); return false; }
       busy.current = true;
+      playSfx('feed');
       const p0 = s.pets[s.pi], id = p0.id;
       const grams = Math.max(MIN_PORT_G, Math.min(MAX_PORT_G, Number(customGrams || p0.port)));
       try {
         const r = await device.feed({ ...s.deviceCfg, pet: p0, grams, emit });
-        if (!r.ok) { upPet(id, p => log(p, '⛔', 'Pemberian ditunda', r.reason)); return false; }
+        if (!r.ok) { playSfx('alert'); upPet(id, p => log(p, '⛔', 'Pemberian ditunda', r.reason)); return false; }
         const nextBowl = p0.bowl + r.grams;
         const nextHopper = Math.max(0, p0.hopper - 3);
         commit(x => ({
@@ -322,6 +346,7 @@ export function AppProvider({ children }) {
         emit({ k: 'step', ok: true, t: `Stok hopper diperbarui (VL53L0X): ${nextHopper}%` });
         await new Promise(res => setTimeout(res, 650));
         emit({ k: 'done', grams: r.grams, coins: 20 });
+        playSfx('happy');
         buzz();
         return true;
       } finally { busy.current = false; }
@@ -329,12 +354,14 @@ export function AppProvider({ children }) {
     pump: async emit => {
       const s = ref.current;
       if (busy.current) return false;
-      if (!s.online) { toast(OFF_MSG); return false; }
+      if (!s.online) { playSfx('alert'); toast(OFF_MSG); return false; }
       busy.current = true;
+      playSfx('water');
       const p0 = s.pets[s.pi], id = p0.id;
       try {
         const r = await device.pump({ ...s.deviceCfg, pet: p0, tankEmpty: s.tankEmpty, emit });
         if (!r.ok) {
+          playSfx('alert');
           if (r.reason === 'tank') upPet(id, p => log(p, '⛔', 'Pengisian air dibatalkan', 'Tangki kosong, isi ulang tangki'));
           return false;
         }
@@ -351,6 +378,7 @@ export function AppProvider({ children }) {
         emit({ k: 'step', ok: true, t: `+10 koin, ${p0.name} terhidrasi!` });
         await new Promise(res => setTimeout(res, 550));
         emit({ k: 'done', bw: r.bw, seconds: r.seconds, coins: 10 });
+        playSfx('happy');
         buzz();
         return true;
       } finally { busy.current = false; }

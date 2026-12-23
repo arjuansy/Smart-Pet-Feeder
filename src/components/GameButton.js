@@ -5,6 +5,7 @@ import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from '
 import * as Haptics from 'expo-haptics';
 import { COLORS, SEMANTIC, BORDERS, RADII, SPACE, TYPO, useReduceMotion } from '../theme';
 import { Icon } from './Icons';
+import { playSfx } from '../audio';
 
 const TONES = {
   orange:     { bg: COLORS.orange, shadow: COLORS.orangeShadow, text: COLORS.ink, icon: COLORS.ink },
@@ -67,6 +68,7 @@ const GameButton = React.memo(function GameButton({
         useNativeDriver: true,
       }).start();
     }
+    playSfx('tap');
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     } catch (e) { /* abaikan di web/emulator tanpa haptic */ }

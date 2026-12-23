@@ -101,6 +101,7 @@ export default function Home({ go }) {
       go={go}
       onRefresh={() => A.refreshDevice()}
       refreshing={A.refreshing}
+      overlay={confetti ? <ConfettiBurst active fullScreen /> : null}
       right={
         <>
           <IconBtn icon="sliders" onPress={() => setSettingsOpen(true)} label="Pengaturan" />
@@ -109,7 +110,6 @@ export default function Home({ go }) {
         </>
       }
     >
-      {confetti ? <ConfettiBurst active /> : null}
 
       {/* 1. Pemilih hewan horizontal (elemen tekan: outline 2px) */}
       <ScrollView

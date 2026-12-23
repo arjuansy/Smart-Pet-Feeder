@@ -214,7 +214,7 @@ export const Label = ({ children }) => <Text style={st.label}>{children}</Text>;
 const isAlertToast = txt => /sudah ada|maksimal|offline|timeout|belum cukup|tidak ada|gagal|kosong/i.test(txt || '');
 
 // Bottom Sheet bebas hambatan scroll: backdrop Pressable sejajar (sibling), bukan pembungkus ScrollView
-export function Sheet({ visible, onClose, children }) {
+export function Sheet({ visible, onClose, scrollable = true, children }) {
   const app = useApp();
   const ins = useSafeAreaInsets();
   const reducedMotion = useReduceMotion();
@@ -230,7 +230,7 @@ export function Sheet({ visible, onClose, children }) {
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={st.ov}
       >
         <Pressable
@@ -257,15 +257,19 @@ export function Sheet({ visible, onClose, children }) {
               </Text>
             </View>
           ) : null}
-          <ScrollView
-            style={st.sheetScroll}
-            contentContainerStyle={st.sheetScrollContent}
-            nestedScrollEnabled
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator
-          >
-            {children}
-          </ScrollView>
+          {scrollable ? (
+            <ScrollView
+              style={st.sheetScroll}
+              contentContainerStyle={st.sheetScrollContent}
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator
+            >
+              {children}
+            </ScrollView>
+          ) : (
+            <View style={st.sheetCompact}>{children}</View>
+          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -273,7 +277,7 @@ export function Sheet({ visible, onClose, children }) {
 }
 
 // SafeAreaView + header fleksibel aman di layar 360dp + ScrollView penuh yang selalu bisa digulir
-export function Screen({ theme, go, back, right, onRefresh, refreshing = false, children }) {
+export function Screen({ theme, go, back, right, overlay, onRefresh, refreshing = false, children }) {
   const baseTh = THEMES[theme] || THEMES.home;
   const { S } = useApp();
   const ins = useSafeAreaInsets();
@@ -341,6 +345,7 @@ export function Screen({ theme, go, back, right, onRefresh, refreshing = false, 
 
             {children}
           </ScrollView>
+          {overlay || null}
         </SafeAreaView>
       </StorybookBackground>
     </ThemeCtx.Provider>
@@ -492,6 +497,9 @@ export const st = StyleSheet.create({
   },
   sheetScrollContent: {
     paddingBottom: SPACE.lg,
+  },
+  sheetCompact: {
+    width: '100%',
   },
   handle: {
     width: 44,

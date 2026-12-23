@@ -57,9 +57,9 @@ const int TANK_TRIG       = 23;  // Ultrasonik tangki air
 const int TANK_ECHO       = 32;
 const int SERVO_PIN       = 27;  // Servo katup pakan (MG996R / SG90)
 
-const int PUMP_PIN        = 14;  // Output relay/MOSFET pompa air DC 5V
+const int PUMP_PIN        = 16;  // Output relay/MOSFET pompa air DC 5V
 const int WATER_LOW_PIN   = 33;  // XKC-Y25-V batas bawah mangkuk air
-const int WATER_HIGH_PIN  = 34;  // XKC-Y25-V batas atas mangkuk air (input-only GPIO)
+const int WATER_HIGH_PIN  = 34;  // XKC-Y25-V batas atas mangkuk air (input-only GPIO)c:\Users\IQBAL\Downloads\SmartPetFeeder.ino
 
 const int HX711_DOUT_PIN  = 18;  // HX711 DT (jika ENABLE_LOADCELL == 1)
 const int HX711_SCK_PIN   = 19;  // HX711 SCK

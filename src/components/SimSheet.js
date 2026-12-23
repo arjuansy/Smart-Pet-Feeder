@@ -66,6 +66,7 @@ export default function SimSheet({ visible, onClose }) {
   const { S } = A;
 
   const env = S.envCfg || { mode: 'day', weather: 'clear' };
+  const audio = S.audioCfg || { bgm: true, sfx: true };
   const [mode, setMode] = useState(S.deviceCfg?.mode || 'sim');
   const [ip, setIp] = useState(S.deviceCfg?.ip || '192.168.1.15');
   const [token, setToken] = useState(S.deviceCfg?.token || 'rahasia123');
@@ -146,6 +147,12 @@ export default function SimSheet({ visible, onClose }) {
           value={env.weather}
           onChange={w => A.setEnvConfig({ weather: w })}
         />
+      </View>
+
+      <View style={ss.sectionBox}>
+        <D style={ss.secTitle}>Suara & Musik</D>
+        <Row label="Musik latar (BGM)" value={audio.bgm !== false} onChange={v => A.setAudioConfig({ bgm: v })} />
+        <Row label="Efek suara (SFX)" value={audio.sfx !== false} onChange={v => A.setAudioConfig({ sfx: v })} />
       </View>
 
       <Label>Sumber data perangkat</Label>

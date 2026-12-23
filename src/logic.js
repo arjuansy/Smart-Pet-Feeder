@@ -48,6 +48,7 @@ export const initState = () => ({
   online: true, tankEmpty: false, toff: 0, lastDay: dayKey(new Date()),
   deviceCfg: { mode: 'sim', ip: '192.168.1.15', token: 'rahasia123', rssi: null, lastSync: '' },
   envCfg: { mode: 'day', weather: 'clear' },
+  audioCfg: { bgm: true, sfx: true },
 });
 
 export const tankPct = (S, p) => (S.tankEmpty ? 0 : p.tank);
@@ -224,6 +225,7 @@ export const toSave = S => ({
   streakDone: !!S.streakDone,
   deviceCfg: S.deviceCfg || { mode: 'sim', ip: '192.168.1.15', token: 'rahasia123', rssi: null, lastSync: '' },
   envCfg: S.envCfg || { mode: 'day', weather: 'clear' },
+  audioCfg: S.audioCfg || { bgm: true, sfx: true },
   pets: S.pets.map(p => ({
     id: p.id, name: p.name, type: p.type, breed: p.breed, port: p.port, goal: p.goal, eq: p.eq,
     today: p.today, pats: p.pats, claimed: p.claimed,
@@ -275,6 +277,7 @@ export function fromSave(x) {
   const base = initState();
   const rawCfg = x.deviceCfg && typeof x.deviceCfg === 'object' ? x.deviceCfg : {};
   const rawEnv = x.envCfg && typeof x.envCfg === 'object' ? x.envCfg : {};
+  const rawAudio = x.audioCfg && typeof x.audioCfg === 'object' ? x.audioCfg : {};
   const state = {
     ...base,
     pets,
@@ -294,6 +297,10 @@ export function fromSave(x) {
     envCfg: {
       mode: ['day', 'night', 'auto'].includes(rawEnv.mode) ? rawEnv.mode : 'day',
       weather: ['clear', 'cloudy', 'rain', 'sunset', 'snow'].includes(rawEnv.weather) ? rawEnv.weather : 'clear',
+    },
+    audioCfg: {
+      bgm: rawAudio.bgm !== false,
+      sfx: rawAudio.sfx !== false,
     },
   };
   return rolloverDay(state, new Date()) || state;
